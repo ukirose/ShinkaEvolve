@@ -2506,7 +2506,7 @@ class ShinkaEvolveRunner:
                 if response is not None:
                     total_costs += response.cost or 0.0
 
-                if response is None or response.content is None:
+                if not response or not response.content:
                     output_limit_error = _output_limit_error(response)
                     error_msg = output_limit_error or "LLM response content was None."
                     if self.verbose:
@@ -2531,14 +2531,7 @@ class ShinkaEvolveRunner:
                     )
                     if output_limit_error:
                         break
-                    if attempt < self.evo_config.max_patch_attempts - 1:
-                        user_msg = (
-                            "The previous response was empty. Please try again "
-                            "and provide the full code."
-                        )
-                        continue
-                    else:
-                        break
+                    continue
 
                 # Extract code using language-specific markers
                 initial_code = extract_between(
@@ -4347,11 +4340,7 @@ class ShinkaEvolveRunner:
 
                     if output_limit_error:
                         break
-                    if patch_attempt < self.evo_config.max_patch_attempts - 1:
-                        patch_msg = "The previous fix attempt failed. Try again."
-                        continue
-                    else:
-                        break
+                    continue
 
                 patch_name = extract_between(
                     response.content, "<NAME>", "</NAME>", False
@@ -4614,11 +4603,7 @@ class ShinkaEvolveRunner:
 
                     if output_limit_error:
                         break
-                    if patch_attempt < self.evo_config.max_patch_attempts - 1:
-                        patch_msg = "The previous attempt failed. Try again."
-                        continue
-                    else:
-                        break
+                    continue
 
                 # Extract patch name and description from LLM response
                 patch_name = extract_between(
