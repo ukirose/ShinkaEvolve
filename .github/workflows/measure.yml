@@ -1,0 +1,74 @@
+# Measures two branches against main, each pair of versions on one machine. The numbers
+# are in the summary of the run, and the raw values are in its artifacts. To repeat the
+# measurement, push this branch to a fork, or run the same commands on your machine.
+# pr9 and pr10 are short names for the branches, not pull request numbers.
+name: Measure
+
+on:
+  push:
+    branches: [measure-9-10]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: ${{ matrix.measurement }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - measurement: pr9 # cluster-in-embedding-span
+            commit: "671cb24fe080de4f8084e864225415b19cfe5bff"
+            os: ubuntu-latest
+            minutes: 90
+          - measurement: pr10 # lazy-eval-import
+            commit: "0be170c77347a80f3fcfbf133d8f59011081e825"
+            os: ubuntu-latest
+            minutes: 30
+          - measurement: pr10
+            commit: "0be170c77347a80f3fcfbf133d8f59011081e825"
+            os: macos-latest
+            minutes: 30
+    env:
+      UV_PYTHON: "3.11"
+      MAIN: "9a6975ecc374a1303870919ed1a67c8191e4e231"
+      PR: ${{ matrix.commit }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      # Without the project itself, so that only PYTHONPATH can provide shinka.
+      - name: Install the locked dependencies
+        run: uv sync --locked --no-dev --no-install-project
+
+      - name: Check out main and the pull request
+        run: |
+          git fetch --depth 1 origin "$MAIN" "$PR"
+          git worktree add --detach versions/main "$MAIN"
+          git worktree add --detach versions/pr "$PR"
+
+      - name: Measure
+        run: >
+          uv run --no-sync python measure/measure.py
+          ${{ matrix.measurement }} versions/main versions/pr
+          --json ${{ matrix.measurement }}-${{ matrix.os }}.json
+
+      - name: Upload the raw values
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.measurement }}-${{ matrix.os }}
+          path: ${{ matrix.measurement }}-${{ matrix.os }}.json
+          if-no-files-found: error
