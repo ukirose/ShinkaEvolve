@@ -28,10 +28,6 @@ jobs:
             commit: "0be170c77347a80f3fcfbf133d8f59011081e825"
             os: ubuntu-latest
             minutes: 30
-          - measurement: pr10
-            commit: "0be170c77347a80f3fcfbf133d8f59011081e825"
-            os: macos-latest
-            minutes: 30
     env:
       UV_PYTHON: "3.11"
       MAIN: "9a6975ecc374a1303870919ed1a67c8191e4e231"
