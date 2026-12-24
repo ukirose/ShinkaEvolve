@@ -1,4 +1,5 @@
-from typing import List, Dict
+import sys
+from typing import Any, List, Dict
 from shinka.database import Program
 
 
@@ -10,14 +11,18 @@ BASE_SYSTEM_MSG = (
 )
 
 
+def format_metric(value: Any) -> str:
+    if isinstance(value, float):
+        return f"{value:.{sys.float_info.dig}g}"
+    return str(value)
+
+
 def perf_str(combined_score: float, public_metrics: Dict[str, float]) -> str:
-    perf_str = f"Combined score to maximize: {combined_score:.2f}\n"
-    for key, value in public_metrics.items():
-        if isinstance(value, float):
-            perf_str += f"{key}: {value:.2f}; "
-        else:
-            perf_str += f"{key}: {value}; "
-    return perf_str[:-2]
+    score = f"Combined score to maximize: {format_metric(combined_score)}"
+    metrics = "; ".join(
+        f"{key}: {format_metric(value)}" for key, value in public_metrics.items()
+    )
+    return f"{score}\n{metrics}" if metrics else score
 
 
 def format_text_feedback_section(text_feedback) -> str:

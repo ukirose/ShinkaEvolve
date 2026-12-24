@@ -9,6 +9,7 @@ and top-k performing programs.
 
 from typing import List, Optional
 from shinka.database.prompt_dbase import SystemPrompt
+from .prompts_base import format_metric
 
 
 # =============================================================================
@@ -171,12 +172,11 @@ def format_top_programs(
     for i, prog in enumerate(programs, 1):
         program_str = f"## Program {i}\n\n"
         program_str += f"```{language}\n{prog.code}\n```\n\n"
-        program_str += f"**Score**: {prog.combined_score:.4f}\n"
+        program_str += f"**Score**: {format_metric(prog.combined_score)}\n"
 
         if prog.public_metrics:
             metrics_str = ", ".join(
-                f"{k}={v:.4f}" if isinstance(v, float) else f"{k}={v}"
-                for k, v in prog.public_metrics.items()
+                f"{k}={format_metric(v)}" for k, v in prog.public_metrics.items()
             )
             program_str += f"**Metrics**: {metrics_str}\n"
 
