@@ -72,7 +72,6 @@ shinka_run \
   --set evo.meta_llm_models='["gpt-5-mini"]' \
   --set evo.prompt_llm_models='["gpt-5-mini"]' \
   --set evo.embedding_model='text-embedding-3-small' \
-  # Concurrency settings for parallel sampling and evaluation
   --max-evaluation-jobs 2 \
   --max-proposal-jobs 2 \
   --max-db-workers 2
@@ -92,12 +91,12 @@ Expect artifacts like run log, generation folders, and SQLite DBs.
 - If the prompt is long/multiline, put it in a config file and use `--config-fname` instead of shell-escaping.
 - Unless the user explicitly wants a fresh run/fork, keep the same `--results_dir` for follow-up batches.
 
-Example next-batch command with feedback-driven prompt:
+Example next-batch command with feedback-driven prompt. `--num_generations` counts from the start of the run, so 60 adds 20 generations to the 40 above. Also repeat the other options of the first batch, such as the models, because Shinka does not reload them:
 ```bash
 shinka_run \
   --task-dir <task_dir> \
   --results_dir <results_dir> \
-  --num_generations 20 \
+  --num_generations 60 \
   --set evo.task_sys_msg='<new system prompt derived from user feedback>' \
   --set db.num_islands=3
 ```
