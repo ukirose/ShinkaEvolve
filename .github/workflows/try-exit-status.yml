@@ -1,0 +1,123 @@
+# Starts real evaluations on the base and on the head of the pull request about
+# the exit status. A job is green when every case ends as try_exit_status/run.py
+# says before the run.
+name: Try exit status
+
+on:
+  push:
+    branches: [try-exit-status-real]
+
+permissions:
+  contents: read
+
+env:
+  BASE_COMMIT: c0eeef7d873c42d8bbbe558b01b0aa52fadeefa7
+  HEAD_COMMIT: 88796e7f4b75c1e5b80e49623680a68fb33fb0fb
+  UV_PYTHON: "3.11"
+  SHINKA_PRICING_MODE: offline
+  SHINKA_SKIP_DOTENV: "1"
+
+jobs:
+  try:
+    name: ${{ matrix.group }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [conda, docker, podman, slurm]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+
+      - name: Install project
+        run: uv sync --locked --no-dev
+
+      - name: Put base and head next to each other
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_COMMIT"
+          git worktree add --detach "$RUNNER_TEMP/head" "$HEAD_COMMIT"
+          git diff --stat "$BASE_COMMIT" "$HEAD_COMMIT"
+
+      # conda-forge only: the default channels ask for their terms to be accepted.
+      # Appended to PATH, so that `python` stays the one of the steps above.
+      - name: Set up conda
+        if: matrix.group == 'conda' || matrix.group == 'slurm'
+        run: |
+          echo "PATH=$PATH:$CONDA/bin" >> "$GITHUB_ENV"
+          export PATH="$PATH:$CONDA/bin"
+          conda --version
+          if [ "${{ matrix.group }}" = conda ]; then
+            conda create -y -q -n shinka-try --override-channels -c conda-forge python=3.11
+          fi
+
+      - name: Install Podman's init helper
+        if: matrix.group == 'podman'
+        run: |
+          if ! command -v catatonit && [ ! -x /usr/libexec/podman/catatonit ]; then
+            sudo apt-get install -y --no-install-recommends catatonit \
+              || { sudo apt-get update && sudo apt-get install -y --no-install-recommends catatonit; }
+          fi
+
+      - name: Pull the image
+        if: matrix.group == 'docker' || matrix.group == 'podman'
+        run: |
+          ${{ matrix.group }} --version
+          for attempt in 1 2 3; do
+            for candidate in \
+              mirror.gcr.io/library/python:3.12-slim \
+              public.ecr.aws/docker/library/python:3.12-slim \
+              docker.io/library/python:3.12-slim; do
+              if ${{ matrix.group }} pull "$candidate"; then
+                echo "SHINKA_CONTAINER_LIVE_IMAGE=$candidate" >> "$GITHUB_ENV"
+                exit 0
+              fi
+            done
+            sleep $((attempt * 5))
+          done
+          exit 1
+
+      - name: Start Slurm
+        if: matrix.group == 'slurm'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends slurm-wlm munge
+          sudo try_exit_status/start_slurm.sh
+          sbatch --version
+          sbatch --wait --gres=gpu:0 --time=1 --output="$RUNNER_TEMP/first.out" --wrap "echo Slurm runs jobs"
+          cat "$RUNNER_TEMP/first.out"
+
+      - name: Run the cases on base and head
+        run: >-
+          uv run --no-sync python try_exit_status/run.py --group ${{ matrix.group }}
+          --base "$RUNNER_TEMP/base" --head "$RUNNER_TEMP/head" --out "$RUNNER_TEMP/out"
+
+      - name: Show what the kernel killed for memory
+        if: always() && (matrix.group == 'docker' || matrix.group == 'podman')
+        run: sudo dmesg | grep -i "out of memory" || echo "nothing"
+
+      - name: Show the logs of Slurm
+        if: failure() && matrix.group == 'slurm'
+        run: |
+          sudo journalctl -u munge -u slurmctld -u slurmd --no-pager -n 100
+          sudo sh -c 'tail -n 100 /var/log/slurm/*.log'
+
+      - name: Upload the full messages and prompts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: exit-status-${{ matrix.group }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: warn
